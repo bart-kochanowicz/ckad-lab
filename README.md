@@ -97,9 +97,22 @@ Each task has `setup.sh` (starting state), `verify.sh` (behavioral checks: real 
 NetworkPolicy blocks, `auth can-i`, …) and `solution.sh` (the reference solution).
 `make selftest` runs, for every task: reset → setup → **verify must fail** → solution → **verify must pass**.
 
+## Code checks (CI)
+
+Every PR and every push to `main` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) – no cluster needed:
+
+| Check | Locally |
+|---|---|
+| shellcheck on every script | `make lint` |
+| shfmt formatting (`-i 2 -ci`) | `make fmt-check` (fix with `make fmt`) |
+| agent setup (AGENTS.md, `.agents/skills`, Codex/Claude adapters) | `make agents-check` |
+| macOS `/bin/bash` 3.2 parsing + cluster-free `ckad` commands with BSD tools | `make syntax-check` |
+
+`make check` runs all of them. The cluster-based `make selftest` is not part of CI – run it locally after changing tasks or `scripts/lib.sh`.
+
 ## Lab notes
 
 - Ingress controller: **Traefik** (IngressClass `traefik`, default). ingress-nginx was retired by the Kubernetes
   project in 2026; the exam tests the Ingress *resource*, not a specific controller.
 - NetworkPolicy is enforced by kindnet (kind ≥ 0.24), so policies actually block traffic.
-- `make reset` (= `cluster-reset`) recreates the cluster from scratch, `make down` deletes it; `make lint` runs shellcheck on all scripts.
+- `make reset` (= `cluster-reset`) recreates the cluster from scratch, `make down` deletes it.
