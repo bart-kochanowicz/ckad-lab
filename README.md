@@ -26,7 +26,7 @@ Install instructions (Homebrew, aqua, Linux): **[learn/setup.md](learn/setup.md)
 
 ```bash
 make doctor            # every required tool installed AND runnable
-make cluster-up        # kind cluster "ckad" + metrics-server + Traefik (Ingress on http://localhost:8080)
+make up                # = make cluster-up: kind cluster "ckad" + metrics-server + Traefik (Ingress on http://localhost:8080)
 make images            # optional: preload the images used by the tasks
 make shell             # exam-like shell: alias k, $do, $now, completion, isolated KUBECONFIG
 
@@ -98,4 +98,4 @@ NetworkPolicy blocks, `auth can-i`, …) and `solution.sh` (the reference soluti
 - Ingress controller: **Traefik** (IngressClass `traefik`, default). ingress-nginx was retired by the Kubernetes
   project in 2026; the exam tests the Ingress *resource*, not a specific controller.
 - NetworkPolicy is enforced by kindnet (kind ≥ 0.24), so policies actually block traffic.
-- `make cluster-reset` recreates the cluster from scratch; `make lint` runs shellcheck on all scripts.
+- `make reset` (= `cluster-reset`) recreates the cluster from scratch, `make down` deletes it; `make lint` runs shellcheck on all scripts.
