@@ -104,5 +104,6 @@ spec:
     ports:
     - { protocol: TCP, port: 5678 }
 EOF
-wait_deploy $N api; wait_deploy $N client
-kubectl -n $N get netpol -o jsonpath='{range .items[*]}{.metadata.name}={.metadata.generation} {end}' > "$(answers_dir 5.05)/.netpol"
+wait_deploy $N api
+wait_deploy $N client
+kubectl -n $N get netpol -o jsonpath='{range .items[*]}{.metadata.name}={.metadata.generation} {end}' >"$(answers_dir 5.05)/.netpol"

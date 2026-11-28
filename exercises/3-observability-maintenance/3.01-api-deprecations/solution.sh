@@ -6,7 +6,7 @@ N=ex-3-01
 M="$CKAD_ANSWERS/3.01/manifests"
 kubectl api-resources | grep -Ei 'ingresses|cronjobs|horizontalpod|poddisruption'
 
-cat > "$M/deployment.yaml" <<'EOF'
+cat >"$M/deployment.yaml" <<'EOF'
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -25,10 +25,10 @@ spec:
       - name: app
         image: nginx:1.27-alpine
 EOF
-sed 's#apiVersion: batch/v1beta1#apiVersion: batch/v1#' "$M/cronjob.yaml" > "$M/cronjob.yaml.new" && mv "$M/cronjob.yaml.new" "$M/cronjob.yaml"
-sed 's#apiVersion: autoscaling/v2beta2#apiVersion: autoscaling/v2#' "$M/hpa.yaml" > "$M/hpa.yaml.new" && mv "$M/hpa.yaml.new" "$M/hpa.yaml"
-sed 's#apiVersion: policy/v1beta1#apiVersion: policy/v1#' "$M/pdb.yaml" > "$M/pdb.yaml.new" && mv "$M/pdb.yaml.new" "$M/pdb.yaml"
-cat > "$M/ingress.yaml" <<'EOF'
+sed 's#apiVersion: batch/v1beta1#apiVersion: batch/v1#' "$M/cronjob.yaml" >"$M/cronjob.yaml.new" && mv "$M/cronjob.yaml.new" "$M/cronjob.yaml"
+sed 's#apiVersion: autoscaling/v2beta2#apiVersion: autoscaling/v2#' "$M/hpa.yaml" >"$M/hpa.yaml.new" && mv "$M/hpa.yaml.new" "$M/hpa.yaml"
+sed 's#apiVersion: policy/v1beta1#apiVersion: policy/v1#' "$M/pdb.yaml" >"$M/pdb.yaml.new" && mv "$M/pdb.yaml.new" "$M/pdb.yaml"
+cat >"$M/ingress.yaml" <<'EOF'
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -49,5 +49,5 @@ spec:
 EOF
 kubectl -n $N apply -f "$M/"
 kubectl -n $N expose deploy legacy-app --port=80
-echo "networking.k8s.io/v1" > "$CKAD_ANSWERS/3.01/ingress-api.txt"
+echo "networking.k8s.io/v1" >"$CKAD_ANSWERS/3.01/ingress-api.txt"
 kubectl -n $N rollout status deploy/legacy-app --timeout=90s

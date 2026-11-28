@@ -34,4 +34,4 @@ spec:
     targetPort: 8080
 EOF
 wait_deploy $N web
-kubectl -n $N get deploy web -o jsonpath='{.metadata.generation}' > "$(answers_dir 5.02)/.generation"
+kubectl -n $N get deploy web -o jsonpath='{.metadata.generation}' >"$(answers_dir 5.02)/.generation"

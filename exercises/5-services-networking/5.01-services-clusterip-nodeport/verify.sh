@@ -4,7 +4,10 @@
 
 N=ex-5-01
 ep2() { [ "$(kubectl -n $N get endpointslices -l kubernetes.io/service-name=api -o jsonpath='{.items[*].endpoints[*].addresses[0]}' | wc -w | tr -d ' ')" -eq 2 ]; }
-nodeport_ok() { ip="$(jp - node/ckad-worker '{.status.addresses[?(@.type=="InternalIP")].address}')"; http_ok ckad-tools "" "http://$ip:30081/" api-ok; }
+nodeport_ok() {
+  ip="$(jp - node/ckad-worker '{.status.addresses[?(@.type=="InternalIP")].address}')"
+  http_ok ckad-tools "" "http://$ip:30081/" api-ok
+}
 section "5.01 Services"
 check "api: type ClusterIP, port 80 → targetPort 5678" jp_eq $N svc/api '{.spec.type}/{.spec.ports[0].port}/{.spec.ports[0].targetPort}' 'ClusterIP/80/5678'
 check "api: 2 endpoints" ep2

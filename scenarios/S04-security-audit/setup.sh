@@ -56,4 +56,5 @@ spec:
         image: busybox:1.36
         command: ["sh", "-c", "while true; do echo working; sleep 10; done"]
 EOF
-wait_deploy $N legacy-api; wait_deploy $N legacy-worker
+wait_deploy $N legacy-api
+wait_deploy $N legacy-worker

@@ -5,7 +5,7 @@
 cd "$CKAD_ANSWERS/1.01/build" || exit 1
 
 # 1. Dockerfile: port 8080, EXPOSE, LABEL, USER (non-root)
-cat > Dockerfile <<'EOF'
+cat >Dockerfile <<'EOF'
 FROM busybox:1.36
 LABEL org.opencontainers.image.version="1.0"
 COPY index.html /www/index.html

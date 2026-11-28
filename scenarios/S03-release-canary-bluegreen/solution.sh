@@ -21,7 +21,7 @@ spec:
         image: hashicorp/http-echo:1.0
         args: ["-text=store v2", "-listen=:5678"]
 EOF
-echo 25 > "$CKAD_ANSWERS/S03/canary-share.txt"     # 1 / (3 + 1)
+echo 25 >"$CKAD_ANSWERS/S03/canary-share.txt" # 1 / (3 + 1)
 kubectl -n $N rollout status deploy/store-v2 --timeout=90s
 
 kubectl -n $N scale deploy store-v2 --replicas=3

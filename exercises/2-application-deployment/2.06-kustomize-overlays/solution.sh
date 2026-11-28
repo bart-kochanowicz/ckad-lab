@@ -4,7 +4,7 @@
 
 A="$CKAD_ANSWERS/2.06"
 mkdir -p "$A/overlays/prod"
-cat > "$A/overlays/prod/kustomization.yaml" <<'EOF'
+cat >"$A/overlays/prod/kustomization.yaml" <<'EOF'
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

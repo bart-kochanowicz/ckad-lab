@@ -17,11 +17,11 @@ ckad_ensure_kubeconfig() {
   # Regenerated when the cluster was recreated (the API port changes).
   local tmp="${CKAD_KUBECONFIG}.tmp"
   mkdir -p "$(dirname "$CKAD_KUBECONFIG")"
-  if kind get kubeconfig --name "$CKAD_CLUSTER" > "$tmp" 2>/dev/null; then
+  if kind get kubeconfig --name "$CKAD_CLUSTER" >"$tmp" 2>/dev/null; then
     # Keep the existing file when the API endpoint and the context are unchanged, so a namespace set with
     # `kubectl config set-context --current --namespace=...` (alias kn) survives.
-    if [ -s "$CKAD_KUBECONFIG" ] && [ "$(grep 'server:' "$tmp")" = "$(grep 'server:' "$CKAD_KUBECONFIG")" ] \
-       && grep -qx "current-context: $CKAD_CONTEXT" "$CKAD_KUBECONFIG"; then
+    if [ -s "$CKAD_KUBECONFIG" ] && [ "$(grep 'server:' "$tmp")" = "$(grep 'server:' "$CKAD_KUBECONFIG")" ] &&
+      grep -qx "current-context: $CKAD_CONTEXT" "$CKAD_KUBECONFIG"; then
       rm -f "$tmp"
     else
       mv "$tmp" "$CKAD_KUBECONFIG"

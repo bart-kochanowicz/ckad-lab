@@ -3,7 +3,10 @@
 . "${CKAD_ROOT:-$(git -C "$(dirname "$0")" rev-parse --show-toplevel)}/scripts/lib.sh"
 
 N=ex-1-03
-content_ok() { ip="$(jp $N pod/web '{.status.podIP}')"; [ -n "$ip" ] && http_ok ckad-tools "" "http://$ip/" "Prepared by init"; }
+content_ok() {
+  ip="$(jp $N pod/web '{.status.podIP}')"
+  [ -n "$ip" ] && http_ok ckad-tools "" "http://$ip/" "Prepared by init"
+}
 section "1.03 Init containers"
 check "init containers: wait-for-db, init-content (in this order)" jp_eq $N pod/web '{.spec.initContainers[*].name}' "wait-for-db init-content"
 check "volume content is an emptyDir" jp_match $N pod/web '{.spec.volumes[?(@.name=="content")].emptyDir}' '.'
