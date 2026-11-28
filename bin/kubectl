@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Lab-safe wrapper for kubectl and helm (bin/helm is a symlink to this file).
+# It always targets the kind lab cluster through .kube/ckad.kubeconfig – never your default kubeconfig –
+# and refuses to switch or override the context. Used by humans (make shell, direnv) and by every AI agent
+# (Claude Code, Codex, OpenCode), so cluster isolation does not depend on any tool-specific config.
+# Compatible with bash 3.2 (macOS).
+set -u
+
+here="$(cd "$(dirname "$0")" && pwd)"
+tool="$(basename "$0")"
+CKAD_ROOT="$(cd "$here/.." && pwd)"
+export CKAD_ROOT
+# shellcheck source=../scripts/env.sh
+. "$CKAD_ROOT/scripts/env.sh"          # exports KUBECONFIG=.kube/ckad.kubeconfig
+
+# Drop this bin/ directory from PATH before looking up (and running) the real binaries. Otherwise version-manager
+# shims (e.g. aqua, which falls back to "the next kubectl on PATH") would find this wrapper again and loop forever.
+clean_path=""
+old_ifs="$IFS"
+IFS=:
+for p in $PATH; do
+  [ -n "$p" ] || continue
+  [ "$(cd "$p" 2>/dev/null && pwd)" = "$here" ] && continue
+  clean_path="${clean_path:+$clean_path:}$p"
+done
+IFS="$old_ifs"
+export PATH="$clean_path"
+
+# find_real NAME – the real binary on the cleaned PATH
+find_real() { command -v "$1" 2>/dev/null; }
+
+real="$(find_real "$tool")" || { echo "❌ $tool not found on PATH (see learn/setup.md)" >&2; exit 127; }
+real_kubectl="$(find_real kubectl)" || { echo "❌ kubectl not found on PATH" >&2; exit 127; }
+
+# Refuse anything that would leave the lab cluster.
+prev=""
+for a in "$@"; do
+  case "$a" in
+    --kubeconfig|--kubeconfig=*|--context|--context=*|--kube-context|--kube-context=*|--server|--server=*|-s)
+      echo "❌ $tool: '$a' is blocked – this wrapper only talks to the lab cluster (context $CKAD_CONTEXT)." >&2
+      exit 2 ;;
+  esac
+  if [ "$tool" = kubectl ] && [ "$prev" = config ]; then
+    case "$a" in
+      use-context|set-cluster|set-credentials|delete-context|rename-context|use)
+        echo "❌ kubectl config $a is blocked in the lab (it could point kubectl at another cluster)." >&2
+        exit 2 ;;
+    esac
+  fi
+  prev="$a"
+done
+
+[ -s "$CKAD_KUBECONFIG" ] || ckad_ensure_kubeconfig || exit 1
+ctx="$("$real_kubectl" config current-context 2>/dev/null || true)"
+if [ "$ctx" != "$CKAD_CONTEXT" ]; then
+  echo "❌ Safety guard: $CKAD_KUBECONFIG has context '$ctx', expected '$CKAD_CONTEXT'. Run: make cluster-up" >&2
+  exit 1
+fi
+
+exec "$real" "$@"

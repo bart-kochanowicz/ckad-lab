@@ -1,0 +1,5 @@
+# Codex project config (loaded only after you mark this project as trusted in Codex).
+# Defense in depth: shell commands run by Codex get the lab kubeconfig, so even a bare `kubectl` targets the
+# lab cluster. The primary guard is still bin/kubectl / bin/helm (see AGENTS.md), which works in every agent.
+[shell_environment_policy]
+set = { KUBECONFIG = ".kube/ckad.kubeconfig" }

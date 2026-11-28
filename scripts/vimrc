@@ -1,0 +1,7 @@
+" Minimal .vimrc for editing YAML (in the exam, type it into ~/.vimrc from memory)
+set expandtab
+set tabstop=2
+set shiftwidth=2
+set autoindent
+set number
+syntax on

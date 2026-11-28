@@ -1,7 +1,17 @@
+# CKAD lab cluster: 1 control plane + 2 workers.
+# - kindnet (the default CNI in kind >= 0.24) enforces NetworkPolicy
+# - ports 30080/30443 (the Ingress controller's NodePorts) are exposed on localhost:8080/8443
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
-
+name: ckad
 nodes:
- - role: control-plane
- - role: worker
- - role: worker
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8080
+        protocol: TCP
+      - containerPort: 30443
+        hostPort: 8443
+        protocol: TCP
+  - role: worker
+  - role: worker

@@ -1,0 +1,15 @@
+apiVersion: networking.k8s.io/v1beta1
+kind: Ingress
+metadata:
+  name: inventory
+  annotations:
+    kubernetes.io/ingress.class: traefik
+spec:
+  rules:
+    - host: inventory.ckad.local
+      http:
+        paths:
+          - path: /
+            backend:
+              serviceName: inventory
+              servicePort: 80
