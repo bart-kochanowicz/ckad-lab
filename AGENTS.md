@@ -25,7 +25,7 @@ kubeconfig may point at one of them.
 
 - Do not solve exercises or scenarios for the learner unless they explicitly ask for the solution.
   Use the `ckad-hint` skill's graduated hints instead.
-- During a mock exam (`.exam/current/` exists) give no hints at all.
+- During a mock exam (`.exam/current/ids` exists and `.exam/current/graded` does not) give no hints at all.
 - Ground version-specific facts in kubernetes.io/docs or helm.sh/docs (the only docs allowed in the exam), not in memory.
 
 ## Skills

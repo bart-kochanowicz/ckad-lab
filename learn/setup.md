@@ -85,17 +85,18 @@ only inside `make shell`, or in every shell in this directory after `direnv allo
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `make doctor` shows ✘ for a tool that `which` finds | a version-manager shim without the package (aqua) | see the aqua pitfall in section 3 |
+| `make doctor` shows ✘ for a tool that `which` finds | the line under ✘ shows the real error; if it says the tool is a version-manager shim, the package is missing (aqua) | for a shim: see the aqua pitfall in section 3; otherwise fix what the error says (e.g. start Docker) |
 | `Cannot connect to the Docker daemon` / kind fails immediately | Docker (Desktop, OrbStack, Colima) is not running | start it, then `make up` |
 | kind with Podman instead of Docker | kind uses Docker by default | `export KIND_EXPERIMENTAL_PROVIDER=podman`, then `make up` |
 | `make up` fails with a port 8080/8443 "already allocated" / "address already in use" error | another process uses the Ingress ports | find it: `lsof -iTCP:8080 -sTCP:LISTEN`, stop it, run `make up` again. The lab expects 8080: Ingress checks in `scripts/lib.sh` (`ingress_ok`) use `localhost:8080`, so changing `hostPort` in `cluster/kind-config.yaml` also requires changing it there |
 | after a Docker or laptop restart nothing responds (`connection refused`, `ckad status` hangs) | the kind node containers have restart policy `on-failure`, so they stay stopped after a clean shutdown | `docker start ckad-control-plane ckad-worker ckad-worker2`, wait ~30 s; if it is still broken: `make reset` |
 | `❌ kind cluster 'ckad' not found` | the cluster was deleted (or never created) | `make up` |
-| `❌ Safety guard: the current context is …, expected 'kind-ckad'` | `.kube/ckad.kubeconfig` is stale or was edited | `make up` regenerates it (the cluster is reused if it exists); never point it at another cluster |
+| `❌ Safety guard: … context …, expected 'kind-ckad'` | `.kube/ckad.kubeconfig` is stale (cluster recreated) or its context was edited | `make up` regenerates it when the API endpoint or the current context differ (the cluster is reused if it exists); if it still fails: `rm .kube/ckad.kubeconfig && make up` |
 | Pods stuck in `ImagePullBackOff` for `nginx`/`busybox`/… images | Docker Hub rate limit or slow network | `make images` (pulls once on your machine and loads the images into the nodes), or `docker login` |
-| `curl -H "Host: …" localhost:8080` returns 404 for every host | Traefik is not running or the Ingress has no/wrong class | `./bin/kubectl -n traefik get pods`; `make addons` reinstalls it; check `ingressClassName: traefik` |
+| `curl -H "Host: …" localhost:8080` returns **404** | Traefik is running, but no Ingress rule matches: wrong host/path, missing or wrong `ingressClassName` (must be `traefik`), or the backend Service does not exist | `./bin/kubectl describe ingress NAME` – check host, path, class and backend |
+| `curl … localhost:8080` → **connection refused / reset** or a timeout | Traefik itself is down (or the cluster is stopped, see above) | `./bin/kubectl -n traefik get pods`; `make addons` reinstalls it |
 | `kubectl top` → `metrics not available yet` | metrics-server needs ~1 min after Pods start | wait; if it persists: `./bin/kubectl -n kube-system get pods -l app.kubernetes.io/name=metrics-server`, `make addons` |
 | a task is in a weird state / you want to start over | leftovers from a previous attempt | `ckad reset ID`, then `ckad start ID` |
-| `ckad exam start` says an exam is already running | an earlier mock exam was not finished | `ckad exam check` (to grade it) or `ckad exam stop` (to discard it) |
+| `ckad exam start` says an exam is already running | an earlier mock exam was not graded | `ckad exam check` grades it (after that a new `ckad exam start` cleans it up automatically), or `ckad exam stop` discards it |
 | `ckad check` fails although you are sure it works | you may be in the wrong namespace, or a resource name differs | read the ✘ lines – each one names the exact resource/field; compare with the task's "Criteria" |
 | everything is broken | – | `make reset` recreates the cluster from scratch (your `progress/` is kept) |
