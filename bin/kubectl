@@ -1,59 +1,89 @@
 #!/usr/bin/env bash
 # Lab-safe wrapper for kubectl and helm (bin/helm is a symlink to this file).
 # It always targets the kind lab cluster through .kube/ckad.kubeconfig – never your default kubeconfig –
-# and refuses to switch or override the context. Used by humans (make shell, direnv) and by every AI agent
-# (Claude Code, Codex, OpenCode), so cluster isolation does not depend on any tool-specific config.
-# Compatible with bash 3.2 (macOS).
+# and refuses anything that could point it at another cluster or API server. Used by humans (make shell,
+# direnv) and by every AI agent (Claude Code, Codex, OpenCode), so cluster isolation does not depend on
+# any tool-specific config. Compatible with bash 3.2 (macOS).
 set -u
 
-here="$(cd "$(dirname "$0")" && pwd)"
+here="$(cd "$(dirname "$0")" && pwd -P)"
 tool="$(basename "$0")"
 CKAD_ROOT="$(cd "$here/.." && pwd)"
 export CKAD_ROOT
 # shellcheck source=../scripts/env.sh
 . "$CKAD_ROOT/scripts/env.sh"          # exports KUBECONFIG=.kube/ckad.kubeconfig
 
-# Drop this bin/ directory from PATH before looking up (and running) the real binaries. Otherwise version-manager
-# shims (e.g. aqua, which falls back to "the next kubectl on PATH") would find this wrapper again and loop forever.
+block() { echo "❌ $tool: $* – this wrapper only talks to the lab cluster (context $CKAD_CONTEXT)." >&2; exit 2; }
+
+# Drop this bin/ directory from PATH (compared by physical path, so symlinked spellings are caught too) before
+# looking up and running the real binaries. Otherwise version-manager shims (e.g. aqua, which falls back to
+# "the next kubectl on PATH") would find this wrapper again and loop forever.
 clean_path=""
 old_ifs="$IFS"
 IFS=:
 for p in $PATH; do
   [ -n "$p" ] || continue
-  [ "$(cd "$p" 2>/dev/null && pwd)" = "$here" ] && continue
+  [ "$(cd "$p" 2>/dev/null && pwd -P)" = "$here" ] && continue
   clean_path="${clean_path:+$clean_path:}$p"
 done
 IFS="$old_ifs"
 export PATH="$clean_path"
 
-# find_real NAME – the real binary on the cleaned PATH
-find_real() { command -v "$1" 2>/dev/null; }
+# Environment variables that can redirect helm to another cluster or identity.
+unset HELM_KUBECONTEXT HELM_KUBEAPISERVER HELM_KUBETOKEN HELM_KUBEASUSER HELM_KUBEASGROUPS \
+      HELM_KUBECAFILE HELM_KUBEINSECURE_SKIP_TLS_VERIFY HELM_KUBETLS_SERVER_NAME
 
-real="$(find_real "$tool")" || { echo "❌ $tool not found on PATH (see learn/setup.md)" >&2; exit 127; }
-real_kubectl="$(find_real kubectl)" || { echo "❌ kubectl not found on PATH" >&2; exit 127; }
+real="$(command -v "$tool")" || { echo "❌ $tool not found on PATH (see learn/setup.md)" >&2; exit 127; }
+real_kubectl="$(command -v kubectl)" || { echo "❌ kubectl not found on PATH" >&2; exit 127; }
 
-# Refuse anything that would leave the lab cluster.
-prev=""
+# Check the tool's own flags only: everything after `--` belongs to another program
+# (e.g. `kubectl exec POD -- curl -s URL`), so the scan stops there.
+first=""      # first non-flag argument (kubectl: the subcommand)
+config_sub="" # kubectl config <subcommand>
+skip=""       # the previous argument was a flag that takes a separate value
 for a in "$@"; do
+  [ "$a" = "--" ] && break
+  if [ -n "$skip" ]; then skip=""; continue; fi
   case "$a" in
-    --kubeconfig|--kubeconfig=*|--context|--context=*|--kube-context|--kube-context=*|--server|--server=*|-s)
-      echo "❌ $tool: '$a' is blocked – this wrapper only talks to the lab cluster (context $CKAD_CONTEXT)." >&2
-      exit 2 ;;
+    --kubeconfig|--kubeconfig=*|--context|--context=*|--cluster|--cluster=*|--user|--user=*)
+      block "'$a' is blocked" ;;
   esac
-  if [ "$tool" = kubectl ] && [ "$prev" = config ]; then
+  if [ "$tool" = kubectl ]; then
     case "$a" in
-      use-context|set-cluster|set-credentials|delete-context|rename-context|use)
-        echo "❌ kubectl config $a is blocked in the lab (it could point kubectl at another cluster)." >&2
-        exit 2 ;;
+      -s|--server|--server=*|--token|--token=*|--username|--username=*|--password|--password=*)
+        block "'$a' is blocked" ;;
+    esac
+  else  # helm (its -s is --show-only, which is harmless)
+    case "$a" in
+      --kube-context|--kube-context=*|--kube-apiserver|--kube-apiserver=*|--kube-token|--kube-token=*| \
+      --kube-as-user|--kube-as-user=*|--kube-as-group|--kube-as-group=*|--kube-ca-file|--kube-ca-file=*| \
+      --kube-insecure-skip-tls-verify|--kube-insecure-skip-tls-verify=*|--kube-tls-server-name|--kube-tls-server-name=*)
+        block "'$a' is blocked" ;;
     esac
   fi
-  prev="$a"
+  case "$a" in
+    -n|--namespace|-v|--v|--request-timeout|--cache-dir|-o|--output|-l|--selector|-f|--filename) skip=1; continue ;;
+    -*) continue ;;
+  esac
+  if [ -z "$first" ]; then first="$a"
+  elif [ "$first" = config ] && [ -z "$config_sub" ]; then config_sub="$a"
+  fi
 done
+
+# kubectl config: allow only read-only subcommands plus switching the namespace of the current context.
+if [ "$tool" = kubectl ] && [ "$first" = config ]; then
+  case "$config_sub" in
+    ""|view|current-context|get-contexts|get-clusters|get-users) ;;
+    set-context)
+      case " $* " in *" --current "*) ;; *) block "only 'kubectl config set-context --current --namespace=NS' is allowed" ;; esac ;;
+    *) block "'kubectl config $config_sub' is blocked (it could point kubectl at another cluster)" ;;
+  esac
+fi
 
 [ -s "$CKAD_KUBECONFIG" ] || ckad_ensure_kubeconfig || exit 1
 ctx="$("$real_kubectl" config current-context 2>/dev/null || true)"
 if [ "$ctx" != "$CKAD_CONTEXT" ]; then
-  echo "❌ Safety guard: $CKAD_KUBECONFIG has context '$ctx', expected '$CKAD_CONTEXT'. Run: make cluster-up" >&2
+  echo "❌ Safety guard: $CKAD_KUBECONFIG has context '$ctx', expected '$CKAD_CONTEXT'. Run: make up" >&2
   exit 1
 fi
 

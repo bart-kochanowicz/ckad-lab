@@ -5,6 +5,18 @@
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Probe the REAL tools: drop the repo's bin/ (lab wrappers kubectl/helm/ckad) from PATH, e.g. under direnv.
+repo_bin="$(cd "$ROOT/bin" && pwd -P)"
+clean_path=""
+old_ifs="$IFS"; IFS=:
+for p in $PATH; do
+  [ -n "$p" ] || continue
+  [ "$(cd "$p" 2>/dev/null && pwd -P)" = "$repo_bin" ] && continue
+  clean_path="${clean_path:+$clean_path:}$p"
+done
+IFS="$old_ifs"
+export PATH="$clean_path"
 G=$'\033[32m'; R=$'\033[31m'; Y=$'\033[33m'; B=$'\033[1m'; D=$'\033[2m'; N=$'\033[0m'
 missing_required=0
 missing_optional=0
@@ -24,8 +36,10 @@ probe() {
     printf '  %s–%s %-11s %snot installed (optional)%s – %s\n' "$Y" "$N" "$name" "$Y" "$N" "$why"
     missing_optional=$((missing_optional + 1))
   fi
-  if command -v "$name" >/dev/null 2>&1; then
-    printf '              %s"%s" exists at %s but fails to run – probably a shim without the package (see learn/setup.md)%s\n' \
+  # show why it failed (e.g. "Cannot connect to the Docker daemon"), and blame a shim only when it is one
+  printf '              %s%s%s\n' "$D" "$(printf '%s' "$out" | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^[[:space:]]*$' | head -1 | cut -c1-110)" "$N"
+  if printf '%s' "$out" | grep -qiE 'aqua|command is not found'; then
+    printf '              %s"%s" at %s is a version-manager shim without the package – see learn/setup.md, section 3%s\n' \
       "$D" "$name" "$(command -v "$name")" "$N"
   fi
   return 1

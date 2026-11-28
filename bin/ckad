@@ -237,7 +237,8 @@ cmd_status() {
   kubectl get nodes
   echo
   kubectl get ns -l ckad-lab=true 2>/dev/null
-  [ -f "$STATE/current/ids" ] && { echo; cmd_exam status; }
+  if [ -f "$STATE/current/ids" ]; then echo; cmd_exam status; fi
+  return 0
 }
 
 # ------------------------------------------------------------- mock exam ---
@@ -266,7 +267,12 @@ exam_start() {
     esac
   done
   need_cluster
-  [ -f "$cur/ids" ] && die "An exam is already running (ckad exam status / ckad exam stop)"
+  if [ -f "$cur/ids" ] && [ ! -f "$cur/graded" ]; then
+    die "An exam is already running (ckad exam status / ckad exam check / ckad exam stop)"
+  fi
+  # a graded exam (or a leftover directory) is cleaned up automatically
+  [ -f "$cur/ids" ] && exam_stop >/dev/null
+  rm -rf "${cur:?}"
   # number of tasks per domain, by the exam weights (20/20/15/25/20)
   for dom in 1 2 3 4 5; do
     case $dom in 1|2|5) quota=$((count * 20 / 100)) ;; 3) quota=$((count * 15 / 100)) ;; 4) quota=$((count * 25 / 100)) ;; esac
@@ -322,6 +328,10 @@ exam_start() {
 exam_status() {
   local cur="$STATE/current" start minutes left
   [ -f "$cur/start" ] || { echo "No exam running. Start one with: ckad exam start"; return 0; }
+  if [ -f "$cur/graded" ]; then
+    echo "The last mock exam was already graded ($(cat "$cur/graded")). Start a new one: ckad exam start (or clean up: ckad exam stop)"
+    return 0
+  fi
   start="$(cat "$cur/start")"; minutes="$(cat "$cur/minutes")"
   left=$(( start + minutes * 60 - $(date +%s) ))
   if [ "$left" -gt 0 ]; then
@@ -335,6 +345,7 @@ exam_check() {
   need_cluster
   local cur="$STATE/current" id d res pts max w sumw=0 score=0 i=0 report ts elapsed verdict line
   [ -f "$cur/ids" ] || die "No exam running"
+  [ -f "$cur/graded" ] && die "This exam was already graded: $(cat "$cur/graded"). Clean up with: ckad exam stop"
   elapsed=$(( ($(date +%s) - $(cat "$cur/start")) / 60 ))
   ts="$(date '+%Y-%m-%d_%H%M')"
   mkdir -p "$CKAD_ROOT/progress/exams"
@@ -367,7 +378,8 @@ exam_check() {
   echo "${B}  SCORE: ${score}%  –  $verdict${N}   (pass mark 66%, time ${elapsed} min)"
   echo "${B}══════════════════════════════════════${N}"
   echo "Report: $report"
-  echo "Clean up: ckad exam stop"
+  echo "$report" > "$cur/graded"     # the exam is over: hints are allowed again, a new exam may start
+  echo "Clean up: ckad exam stop (or just start the next one: ckad exam start)"
 }
 
 exam_stop() {
