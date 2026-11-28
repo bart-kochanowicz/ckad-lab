@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 CKAD  := ./bin/ckad
 
-.PHONY: help doctor agents-check cluster-up cluster-down cluster-reset addons images status shell list progress exam selftest lint
+.PHONY: help doctor agents-check cluster-up cluster-down cluster-reset up down reset addons images status shell list progress exam selftest lint
 
 help: ## Show the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -24,6 +24,11 @@ cluster-down: ## Delete the kind cluster 'ckad'
 	@rm -f .kube/ckad.kubeconfig
 
 cluster-reset: cluster-down cluster-up ## Recreate the cluster from scratch
+
+# Short aliases
+up: cluster-up ## Alias for cluster-up
+down: cluster-down ## Alias for cluster-down
+reset: cluster-reset ## Alias for cluster-reset
 
 addons: ## (Re)install the add-ons: metrics-server, Traefik
 	@./cluster/addons/install.sh
