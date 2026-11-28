@@ -1,0 +1,4 @@
+# Codex: explicit-only skill (same intent as `disable-model-invocation: true` in SKILL.md for Claude Code / OpenCode).
+# Invoke it with $<skill-name> or /skills.
+policy:
+  allow_implicit_invocation: false

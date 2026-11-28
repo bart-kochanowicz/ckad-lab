@@ -1,0 +1,438 @@
+#!/usr/bin/env bash
+# ckad – the CKAD lab CLI (exercises, scenarios, mock exam).
+# Compatible with bash 3.2 (macOS). Run `ckad help`.
+set -uo pipefail
+
+CKAD_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export CKAD_ROOT
+# shellcheck source=../scripts/env.sh
+. "$CKAD_ROOT/scripts/env.sh"
+
+HISTORY="$CKAD_ROOT/progress/history.csv"
+STATE="$CKAD_ROOT/.exam"
+B=$'\033[1m'; G=$'\033[32m'; R=$'\033[31m'; Y=$'\033[33m'; D=$'\033[2m'; N=$'\033[0m'
+
+die() { echo "${R}❌ $*${N}" >&2; exit 1; }
+
+need_cluster() {
+  ckad_ensure_kubeconfig >/dev/null || exit 1
+  ckad_guard_context || exit 1
+}
+
+# --------------------------------------------------------------- catalog ---
+
+# all_dirs – every task directory (exercises + scenarios), sorted
+all_dirs() {
+  find "$CKAD_ROOT/exercises" "$CKAD_ROOT/scenarios" -name meta.env -type f 2>/dev/null \
+    | sed 's|/meta.env$||' | sort
+}
+
+# resolve ID – the directory of the task with this ID (e.g. 1.01, S01)
+resolve() {
+  local id d
+  id="$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"
+  for d in $(all_dirs); do
+    case "$(basename "$d")" in "$id"-*) echo "$d"; return 0 ;; esac
+  done
+  echo "${R}❌ Task '$1' not found (see: ckad list)${N}" >&2
+  return 1
+}
+
+# meta DIR KEY – a value from meta.env (in a subshell, so the environment stays clean)
+# meta() sets the meta.env variables so that eval can read them
+# shellcheck disable=SC2034
+meta() { ( ID="" TITLE="" DOMAIN="" NAMESPACES="" CLUSTER_RESOURCES="" HELM_RELEASES="" MINUTES="" WEIGHT=""
+           # shellcheck disable=SC1090,SC1091
+           . "$1/meta.env"; eval "printf '%s' \"\${$2:-}\"" ); }
+
+# best ID – the best result from the history: "pts max" or empty
+best() {
+  [ -f "$HISTORY" ] || return 0
+  awk -F, -v id="$1" '$2==id { r=($4>0)?$3/$4:0; if (r>=b) { b=r; out=$3" "$4 } } END { if (out!="") print out }' "$HISTORY"
+}
+
+status_icon() {
+  local b pts max
+  b="$(best "$1")"
+  [ -z "$b" ] && { echo "⬜"; return; }
+  pts="${b% *}"; max="${b#* }"
+  if [ "$pts" = "$max" ]; then echo "✅"; else echo "🟡"; fi
+}
+
+record() { # record ID PTS MAX MODE SECONDS
+  mkdir -p "$(dirname "$HISTORY")"
+  [ -f "$HISTORY" ] || echo "timestamp,id,points,max,mode,seconds" > "$HISTORY"
+  echo "$(date '+%Y-%m-%dT%H:%M:%S'),$1,$2,$3,$4,$5" >> "$HISTORY"
+}
+
+# -------------------------------------------------------------- commands ---
+
+cmd_help() {
+  cat <<EOF
+${B}ckad${N} – CKAD lab
+
+  ${B}ckad list${N} [exercises|scenarios]  tasks with status (✅ passed, 🟡 partial, ⬜ not attempted)
+  ${B}ckad start${N} ID                    prepare the task in the cluster and show it (e.g. 1.01, S02)
+  ${B}ckad task${N} ID                     show the task description
+  ${B}ckad check${N} ID                    grade your solution and record it in progress/history.csv
+  ${B}ckad reset${N} ID                    remove everything the task created
+  ${B}ckad solution${N} ID                 show the reference solution (only after you tried!)
+  ${B}ckad solve${N} ID                    run the reference solution in the cluster
+  ${B}ckad progress${N}                    progress per exam domain
+  ${B}ckad exam${N} start|status|check|stop [--count N] [--minutes M]
+                                    mock exam: random tasks weighted by exam domain (min. 1 per domain)
+  ${B}ckad selftest${N} [ID...]            reset → setup → verify fails → solve → verify passes
+  ${B}ckad status${N}                      lab cluster status
+
+Cluster: ${CKAD_CONTEXT}  •  KUBECONFIG: ${CKAD_KUBECONFIG}
+EOF
+}
+
+cmd_list() {
+  local filter="${1:-}" d id last_group="" group
+  for d in $(all_dirs); do
+    case "$d" in
+      "$CKAD_ROOT/scenarios/"*) group="scenarios (real-case)" ;;
+      *) group="$(basename "$(dirname "$d")")" ;;
+    esac
+    case "$filter" in
+      exercises) case "$d" in "$CKAD_ROOT/exercises/"*) ;; *) continue ;; esac ;;
+      scenarios) case "$d" in "$CKAD_ROOT/scenarios/"*) ;; *) continue ;; esac ;;
+    esac
+    if [ "$group" != "$last_group" ]; then
+      printf '\n%s%s%s\n' "$B" "$group" "$N"
+      last_group="$group"
+    fi
+    id="$(meta "$d" ID)"
+    printf '  %s %-5s %-66s %s~%s min%s\n' "$(status_icon "$id")" "$id" "$(meta "$d" TITLE)" "$D" "$(meta "$d" MINUTES)" "$N"
+  done
+  echo
+}
+
+cmd_task() {
+  local d; d="$(resolve "$1")" || exit 1
+  if command -v glow >/dev/null 2>&1; then glow -p "$d/README.md"; else cat "$d/README.md"; fi
+}
+
+do_reset() { # do_reset DIR (quiet)
+  local d="$1" ns rel id
+  id="$(meta "$d" ID)"
+  [ -n "$d" ] && [ -n "$id" ] || return 1     # never clean up without a known task
+  [ -x "$d/cleanup.sh" ] && "$d/cleanup.sh" >/dev/null 2>&1
+  for rel in $(meta "$d" HELM_RELEASES); do
+    helm uninstall "${rel#*/}" -n "${rel%%/*}" >/dev/null 2>&1
+  done
+  for ns in $(meta "$d" NAMESPACES); do
+    kubectl delete namespace "$ns" --ignore-not-found --wait=false >/dev/null 2>&1
+  done
+  # shellcheck disable=SC2046
+  [ -n "$(meta "$d" CLUSTER_RESOURCES)" ] && kubectl delete $(meta "$d" CLUSTER_RESOURCES) --ignore-not-found >/dev/null 2>&1
+  for ns in $(meta "$d" NAMESPACES); do
+    kubectl wait --for=delete "namespace/$ns" --timeout=120s >/dev/null 2>&1
+  done
+  rm -rf "${CKAD_ANSWERS:?}/$id" "$STATE/timers/$id"
+  return 0
+}
+
+do_setup() { # do_setup DIR
+  local d="$1" id
+  id="$(meta "$d" ID)"
+  mkdir -p "$CKAD_ANSWERS/$id" "$STATE/timers"
+  if [ -x "$d/setup.sh" ]; then
+    "$d/setup.sh" || return 1
+  fi
+  date +%s > "$STATE/timers/$id"
+}
+
+cmd_start() {
+  need_cluster
+  local d id; d="$(resolve "$1")" || exit 1; id="$(meta "$d" ID)"
+  echo "${D}▶ Preparing task $id (reset + setup)...${N}"
+  do_reset "$d"
+  do_setup "$d" || die "setup.sh failed"
+  echo
+  cmd_task "$id"
+  echo
+  echo "${G}▶ Ready. The clock is running! Target: ~$(meta "$d" MINUTES) min.${N}  When done: ${B}ckad check $id${N}"
+  echo "${D}  Save file answers in: $CKAD_ANSWERS/$id/${N}"
+}
+
+run_verify() { # run_verify DIR RESULT_FILE -> prints the result, returns the verify exit code
+  : > "$2"    # a verify.sh that dies before summary() must not inherit the previous task's score
+  CKAD_RESULT_FILE="$2" "$1/verify.sh"
+}
+
+cmd_check() {
+  need_cluster
+  local d id res pts max secs="" start
+  d="$(resolve "$1")" || exit 1; id="$(meta "$d" ID)"
+  res="$(mktemp)"
+  echo "${B}Checking $id – $(meta "$d" TITLE)${N}"
+  run_verify "$d" "$res"
+  read -r pts max < "$res" || { pts=0; max=1; }
+  rm -f "$res"
+  if [ -f "$STATE/timers/$id" ]; then
+    start="$(cat "$STATE/timers/$id")"; secs=$(( $(date +%s) - start ))
+    printf '%sTime: %d min %02d s (target ~%s min)%s\n' "$D" $((secs / 60)) $((secs % 60)) "$(meta "$d" MINUTES)" "$N"
+  fi
+  record "$id" "$pts" "$max" practice "$secs"
+  [ "$pts" = "$max" ]
+}
+
+cmd_reset() {
+  need_cluster
+  local d; d="$(resolve "$1")" || exit 1
+  do_reset "$d"
+  echo "${G}✔ Reset $(meta "$d" ID)${N}"
+}
+
+cmd_solution() {
+  local d; d="$(resolve "$1")" || exit 1
+  echo "${Y}⚠️  Reference solution for $(meta "$d" ID). Try it yourself first – that is what builds long-term memory.${N}"
+  echo
+  cat "$d/solution.sh"
+}
+
+cmd_solve() {
+  need_cluster
+  local d; d="$(resolve "$1")" || exit 1
+  "$d/solution.sh"
+}
+
+cmd_progress() {
+  local dom name w passed total d id ic
+  echo
+  printf '%s%-54s %6s  %s%s\n' "$B" "Domain" "Weight" "Passed" "$N"
+  for dom in 1 2 3 4 5; do
+    case $dom in
+      1) name="Application Design and Build"; w=20 ;;
+      2) name="Application Deployment"; w=20 ;;
+      3) name="Application Observability and Maintenance"; w=15 ;;
+      4) name="Application Environment, Configuration and Security"; w=25 ;;
+      5) name="Services and Networking"; w=20 ;;
+    esac
+    passed=0; total=0
+    for d in $(all_dirs); do
+      [ "$(meta "$d" DOMAIN)" = "$dom" ] || continue
+      id="$(meta "$d" ID)"; total=$((total + 1))
+      ic="$(status_icon "$id")"; [ "$ic" = "✅" ] && passed=$((passed + 1))
+    done
+    printf '%-54s %5s%%  %s/%s\n' "$dom. $name" "$w" "$passed" "$total"
+  done
+  passed=0; total=0
+  for d in $(all_dirs); do
+    [ "$(meta "$d" DOMAIN)" = "multi" ] || continue
+    total=$((total + 1)); [ "$(status_icon "$(meta "$d" ID)")" = "✅" ] && passed=$((passed + 1))
+  done
+  printf '%-54s %6s  %s/%s\n' "Real-case scenarios" "-" "$passed" "$total"
+  if [ -d "$CKAD_ROOT/progress/exams" ] && ls "$CKAD_ROOT/progress/exams/"*.md >/dev/null 2>&1; then
+    echo; echo "${B}Mock exams:${N}"
+    grep -h '^\*\*Score' "$CKAD_ROOT/progress/exams/"*.md | tail -5 | sed 's/^/  /'
+  fi
+  echo
+}
+
+cmd_status() {
+  need_cluster
+  kubectl get nodes
+  echo
+  kubectl get ns -l ckad-lab=true 2>/dev/null
+  [ -f "$STATE/current/ids" ] && { echo; cmd_exam status; }
+}
+
+# ------------------------------------------------------------- mock exam ---
+
+# shuffle – lines in random order (no GNU shuf needed)
+shuffle() { awk -v s="$RANDOM$(date +%s)" 'BEGIN{srand(s)} {print rand()"\t"$0}' | sort -n | cut -f2-; }
+
+cmd_exam() {
+  local sub="${1:-status}"; shift || true
+  case "$sub" in
+    start) exam_start "$@" ;;
+    status) exam_status ;;
+    check) exam_check ;;
+    stop) exam_stop ;;
+    *) die "Unknown: ckad exam $sub" ;;
+  esac
+}
+
+exam_start() {
+  local count=15 minutes=120 dom quota picked="" n=0 d id i=0 cur="$STATE/current" prep="$STATE/preparing"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --count) count="$2"; shift 2 ;;
+      --minutes) minutes="$2"; shift 2 ;;
+      *) die "Unknown option: $1" ;;
+    esac
+  done
+  need_cluster
+  [ -f "$cur/ids" ] && die "An exam is already running (ckad exam status / ckad exam stop)"
+  # number of tasks per domain, by the exam weights (20/20/15/25/20)
+  for dom in 1 2 3 4 5; do
+    case $dom in 1|2|5) quota=$((count * 20 / 100)) ;; 3) quota=$((count * 15 / 100)) ;; 4) quota=$((count * 25 / 100)) ;; esac
+    [ "$quota" -lt 1 ] && quota=1
+    for d in $(all_dirs | while read -r x; do [ "$(meta "$x" DOMAIN)" = "$dom" ] && echo "$x"; done | shuffle | head -n "$quota"); do
+      picked="$picked $d"; n=$((n + 1))
+    done
+  done
+  # top up to count from the remaining exercises
+  if [ "$n" -lt "$count" ]; then
+    for d in $(all_dirs | grep "/exercises/" | shuffle); do
+      [ "$n" -ge "$count" ] && break
+      case " $picked " in *" $d "*) continue ;; esac
+      picked="$picked $d"; n=$((n + 1))
+    done
+  fi
+  # shellcheck disable=SC2086
+  picked="$(printf '%s\n' $picked | shuffle | tr '\n' ' ')"
+
+  # prepare in a staging dir; .exam/current appears only once the exam is complete (Ctrl-C safe)
+  rm -rf "${prep:?}"
+  mkdir -p "$prep"
+  : > "$prep/ids"
+  {
+    echo "# CKAD mock exam – $(date '+%Y-%m-%d %H:%M')"
+    echo
+    echo "Time: **$minutes min**, tasks: **$n**. Pass mark: **66%**. Task weights in brackets."
+    echo "Allowed documentation: kubernetes.io/docs, kubernetes.io/blog, helm.sh/docs."
+    echo "Grade with \`ckad exam check\`. Do not use \`ckad check\`/\`solution\` during the exam."
+  } > "$prep/tasks.md"
+  echo "${D}▶ Preparing $n tasks (this takes a moment)...${N}"
+  for d in $picked; do
+    i=$((i + 1)); id="$(meta "$d" ID)"
+    printf '%s\n' "$id" >> "$prep/ids"
+    printf '  [%2d/%d] %s\n' "$i" "$n" "$id"
+    do_reset "$d"
+    do_setup "$d" >/dev/null 2>&1 || echo "${Y}  ⚠️  setup of $id reported an error${N}"
+    {
+      echo; echo "---"; echo
+      echo "## Task $i  (weight $(meta "$d" WEIGHT)%)  [$id]"
+      echo
+      sed '1{/^# /d;}' "$d/README.md" | sed '/^<details>/,/^<\/details>/d'
+    } >> "$prep/tasks.md"
+  done
+  echo "$minutes" > "$prep/minutes"
+  date +%s > "$prep/start"
+  mv "$prep" "$cur"
+  echo
+  echo "${G}${B}▶ START! You have $minutes min.${N}  Tasks: ${B}$cur/tasks.md${N}"
+  echo "  Time left: ckad exam status  •  Finish: ckad exam check"
+}
+
+exam_status() {
+  local cur="$STATE/current" start minutes left
+  [ -f "$cur/start" ] || { echo "No exam running. Start one with: ckad exam start"; return 0; }
+  start="$(cat "$cur/start")"; minutes="$(cat "$cur/minutes")"
+  left=$(( start + minutes * 60 - $(date +%s) ))
+  if [ "$left" -gt 0 ]; then
+    printf '⏱  %d min %02d s left  (%s tasks)\n' $((left / 60)) $((left % 60)) "$(wc -l < "$cur/ids" | tr -d ' ')"
+  else
+    printf '%s⏱  Time ran out %d min ago – run: ckad exam check%s\n' "$R" $(( -left / 60 )) "$N"
+  fi
+}
+
+exam_check() {
+  need_cluster
+  local cur="$STATE/current" id d res pts max w sumw=0 score=0 i=0 report ts elapsed verdict line
+  [ -f "$cur/ids" ] || die "No exam running"
+  elapsed=$(( ($(date +%s) - $(cat "$cur/start")) / 60 ))
+  ts="$(date '+%Y-%m-%d_%H%M')"
+  mkdir -p "$CKAD_ROOT/progress/exams"
+  report="$CKAD_ROOT/progress/exams/$ts.md"
+  res="$(mktemp)"
+  {
+    echo "# Mock exam $ts"
+    echo
+    echo "| # | Task | Domain | Weight | Points |"
+    echo "|---|------|--------|--------|--------|"
+  } > "$report.body"
+  while read -r id; do
+    i=$((i + 1)); d="$(resolve "$id")" || exit 1; w="$(meta "$d" WEIGHT)"
+    echo; echo "${B}[$i] $id – $(meta "$d" TITLE)${N}"
+    run_verify "$d" "$res" | grep -v 'Score:'
+    read -r pts max < "$res" || { pts=0; max=1; }
+    record "$id" "$pts" "$max" exam ""
+    sumw=$((sumw + w))
+    score=$((score + w * 1000 * pts / max))
+    echo "| $i | $id $(meta "$d" TITLE) | $(meta "$d" DOMAIN) | $w% | $pts/$max |" >> "$report.body"
+  done < "$cur/ids"
+  rm -f "$res"
+  score=$((score / sumw / 10))
+  if [ "$score" -ge 66 ]; then verdict="PASSED ✅"; else verdict="FAILED ❌"; fi
+  line="**Score: ${score}% – $verdict** (time: ${elapsed} min, $ts)"
+  { echo; echo "$line"; echo; cat "$report.body"; } > "$report"
+  rm -f "$report.body"
+  echo
+  echo "${B}══════════════════════════════════════${N}"
+  echo "${B}  SCORE: ${score}%  –  $verdict${N}   (pass mark 66%, time ${elapsed} min)"
+  echo "${B}══════════════════════════════════════${N}"
+  echo "Report: $report"
+  echo "Clean up: ckad exam stop"
+}
+
+exam_stop() {
+  need_cluster
+  local cur="$STATE/current" id
+  [ -f "$cur/ids" ] || { echo "No exam running"; return 0; }
+  while read -r id; do d="$(resolve "$id")" && do_reset "$d"; done < "$cur/ids"
+  rm -rf "${cur:?}"
+  echo "${G}✔ Exam finished, resources removed${N}"
+}
+
+# -------------------------------------------------------------- selftest ---
+
+cmd_selftest() {
+  need_cluster
+  local ids="$*" d id res pts max ok=0 bad=0 failed="" log
+  [ -z "$ids" ] && ids="$(for d in $(all_dirs); do meta "$d" ID; echo; done)"
+  res="$(mktemp)"
+  for id in $ids; do
+    d="$(resolve "$id")" || exit 1; log="$STATE/selftest-$id.log"
+    printf '%s▶ %s%s ' "$B" "$id" "$N"
+    do_reset "$d"
+    if ! do_setup "$d" > "$log" 2>&1; then
+      echo "${R}setup FAILED${N}"; bad=$((bad + 1)); failed="$failed $id"; continue
+    fi
+    # negative test: right after setup the task must NOT pass
+    echo "=== verify before the solution ===" >> "$log"
+    run_verify "$d" "$res" >> "$log" 2>&1
+    read -r pts max < "$res" || { pts=0; max=1; }
+    if [ "$pts" = "$max" ]; then
+      echo "${R}TRIVIAL – passes without a solution${N}"; bad=$((bad + 1)); failed="$failed $id"; continue
+    fi
+    echo "=== solution ===" >> "$log"
+    "$d/solution.sh" >> "$log" 2>&1
+    echo "=== verify after the solution ===" >> "$log"
+    run_verify "$d" "$res" >> "$log" 2>&1
+    read -r pts max < "$res" || { pts=0; max=1; }
+    if [ "$pts" = "$max" ]; then
+      echo "${G}OK $pts/$max${N}"; ok=$((ok + 1))
+      do_reset "$d"
+    else
+      echo "${R}FAILED $pts/$max${N} (log: $log)"; bad=$((bad + 1)); failed="$failed $id"
+    fi
+  done
+  rm -f "$res"
+  echo; echo "${B}Selftest: $ok OK, $bad FAILED${N}${failed:+ ->$failed}"
+  [ "$bad" -eq 0 ]
+}
+
+# ------------------------------------------------------------------ main ---
+
+mkdir -p "$STATE"
+c="${1:-help}"; shift || true
+case "$c" in
+  help|-h|--help) cmd_help ;;
+  list|ls) cmd_list "$@" ;;
+  start) [ $# -ge 1 ] || die "Usage: ckad start ID"; cmd_start "$1" ;;
+  task|show) [ $# -ge 1 ] || die "Usage: ckad task ID"; cmd_task "$1" ;;
+  check|verify) [ $# -ge 1 ] || die "Usage: ckad check ID"; cmd_check "$1" ;;
+  reset) [ $# -ge 1 ] || die "Usage: ckad reset ID"; cmd_reset "$1" ;;
+  solution) [ $# -ge 1 ] || die "Usage: ckad solution ID"; cmd_solution "$1" ;;
+  solve) [ $# -ge 1 ] || die "Usage: ckad solve ID"; cmd_solve "$1" ;;
+  progress) cmd_progress ;;
+  exam) cmd_exam "$@" ;;
+  selftest) cmd_selftest "$@" ;;
+  status) cmd_status ;;
+  *) die "Unknown command: $c (ckad help)" ;;
+esac

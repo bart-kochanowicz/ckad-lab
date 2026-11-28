@@ -1,0 +1,5 @@
+.kube/
+answers/
+.exam/
+.DS_Store
+*.tar

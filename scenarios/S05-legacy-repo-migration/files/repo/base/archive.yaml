@@ -1,0 +1,7 @@
+apiVersion: storage.ckad.io/v1alpha1
+kind: Archive
+metadata:
+  name: weekly
+spec:
+  source: inventory-db
+  retentionDays: 30

@@ -1,0 +1,5 @@
+bases:
+  - ../../base
+namespace: s05-migrate
+patchesStrategicMerge:
+  - replicas.yaml
