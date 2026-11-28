@@ -5,7 +5,7 @@ Theory, split by CKAD exam domain. Every file follows the same structure:
 
 | File | Content |
 |---|---|
-| [setup.md](setup.md) | installing the tools (Homebrew, aqua, Linux) and checking them with `make doctor` |
+| [setup.md](setup.md) | installing the tools (Homebrew, aqua, Linux), checking them with `make doctor`, troubleshooting |
 | [00-exam.md](00-exam.md) | exam format, the PSI environment, allowed documentation, time strategy |
 | [01-application-design-build.md](01-application-design-build.md) | images, workloads, multi-container patterns, volumes |
 | [02-application-deployment.md](02-application-deployment.md) | rolling update, blue/green, canary, Helm, Kustomize |

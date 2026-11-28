@@ -71,10 +71,31 @@ Note: `apt install yq` on some distributions installs a *different* Python-based
 
 ```bash
 make doctor          # all required ✔
-make cluster-up      # kind cluster + metrics-server + Traefik
+make up              # kind cluster + metrics-server + Traefik (= make cluster-up)
 make images          # optional: preload images
 make shell           # exam-like shell
 ckad list
 ```
 
-Optional with direnv: `direnv allow` once – every shell in this directory then targets the lab cluster.
+**Where does `ckad` work?** The bare `ckad` command (and the lab-safe `kubectl`/`helm` wrappers) is on the `PATH`
+only inside `make shell`, or in every shell in this directory after `direnv allow`. Anywhere else, call it as
+`./bin/ckad` (e.g. `./bin/ckad list`).
+
+## 6. Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `make doctor` shows ✘ for a tool that `which` finds | a version-manager shim without the package (aqua) | see the aqua pitfall in section 3 |
+| `Cannot connect to the Docker daemon` / kind fails immediately | Docker (Desktop, OrbStack, Colima) is not running | start it, then `make up` |
+| kind with Podman instead of Docker | kind uses Docker by default | `export KIND_EXPERIMENTAL_PROVIDER=podman`, then `make up` |
+| `make up` fails with a port 8080/8443 "already allocated" / "address already in use" error | another process uses the Ingress ports | find it: `lsof -iTCP:8080 -sTCP:LISTEN`, stop it, run `make up` again. The lab expects 8080: Ingress checks in `scripts/lib.sh` (`ingress_ok`) use `localhost:8080`, so changing `hostPort` in `cluster/kind-config.yaml` also requires changing it there |
+| after a Docker or laptop restart nothing responds (`connection refused`, `ckad status` hangs) | the kind node containers have restart policy `on-failure`, so they stay stopped after a clean shutdown | `docker start ckad-control-plane ckad-worker ckad-worker2`, wait ~30 s; if it is still broken: `make reset` |
+| `❌ kind cluster 'ckad' not found` | the cluster was deleted (or never created) | `make up` |
+| `❌ Safety guard: the current context is …, expected 'kind-ckad'` | `.kube/ckad.kubeconfig` is stale or was edited | `make up` regenerates it (the cluster is reused if it exists); never point it at another cluster |
+| Pods stuck in `ImagePullBackOff` for `nginx`/`busybox`/… images | Docker Hub rate limit or slow network | `make images` (pulls once on your machine and loads the images into the nodes), or `docker login` |
+| `curl -H "Host: …" localhost:8080` returns 404 for every host | Traefik is not running or the Ingress has no/wrong class | `./bin/kubectl -n traefik get pods`; `make addons` reinstalls it; check `ingressClassName: traefik` |
+| `kubectl top` → `metrics not available yet` | metrics-server needs ~1 min after Pods start | wait; if it persists: `./bin/kubectl -n kube-system get pods -l app.kubernetes.io/name=metrics-server`, `make addons` |
+| a task is in a weird state / you want to start over | leftovers from a previous attempt | `ckad reset ID`, then `ckad start ID` |
+| `ckad exam start` says an exam is already running | an earlier mock exam was not finished | `ckad exam check` (to grade it) or `ckad exam stop` (to discard it) |
+| `ckad check` fails although you are sure it works | you may be in the wrong namespace, or a resource name differs | read the ✘ lines – each one names the exact resource/field; compare with the task's "Criteria" |
+| everything is broken | – | `make reset` recreates the cluster from scratch (your `progress/` is kept) |

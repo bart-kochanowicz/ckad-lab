@@ -36,8 +36,12 @@ ckad start 1.01        # prepare the task in the cluster and print it
 ckad check 1.01        # auto-grade, record the result and time in progress/history.csv
 ```
 
+The bare `ckad` command is on the `PATH` inside `make shell` (or after `direnv allow`); anywhere else use `./bin/ckad`.
 Other commands: `ckad task ID`, `ckad reset ID`, `ckad solution ID` (only after you tried!),
 `ckad progress`, `ckad exam start|status|check|stop`, `ckad help`.
+
+Something does not work (Docker not running, port 8080 taken, cluster gone after a restart, `ImagePullBackOff`, …)?
+See **[Troubleshooting](learn/setup.md#6-troubleshooting)**.
 
 > **Cluster isolation.** The lab never uses your `~/.kube/config`. `make cluster-up` writes the kind context only to
 > `.kube/ckad.kubeconfig`; `bin/ckad`, `make shell` and the `bin/kubectl` / `bin/helm` wrappers always use that file,
