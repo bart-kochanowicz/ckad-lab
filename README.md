@@ -107,6 +107,7 @@ Every PR and every push to `main` runs [`.github/workflows/ci.yml`](.github/work
 | shfmt formatting (`-i 2 -ci`) | `make fmt-check` (fix with `make fmt`) |
 | agent setup (AGENTS.md, `.agents/skills`, Codex/Claude adapters) | `make agents-check` |
 | macOS `/bin/bash` 3.2 parsing + cluster-free `ckad` commands with BSD tools | `make syntax-check` |
+| cluster-free `ckad` commands on Linux (bash 5, GNU tools) | `./bin/ckad list` |
 
 `make check` runs all of them. The cluster-based `make selftest` is not part of CI – run it locally after changing tasks or `scripts/lib.sh`.
 

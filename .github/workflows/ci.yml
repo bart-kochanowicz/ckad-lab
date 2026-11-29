@@ -54,6 +54,14 @@ jobs:
       - name: Agent setup (AGENTS.md, .agents/skills, Codex/Claude adapters)
         run: make agents-check
 
+      - name: Run the cluster-free code paths with bash 5 and GNU tools (Linux users)
+        run: |
+          set -euo pipefail
+          bash --version | head -1
+          ./bin/ckad help
+          ./bin/ckad list
+          ./bin/ckad progress
+
   macos-bash32:
     name: macOS bash 3.2 + BSD tools
     runs-on: macos-latest
