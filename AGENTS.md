@@ -52,4 +52,6 @@ symlink to it for Claude Code. Edit skills only in `.agents/skills/`.
 - Scripts must stay compatible with macOS bash 3.2 and BSD tools (no `mapfile`, associative arrays, `source <(...)`,
   `sed -i` without a suffix, GNU-only flags). Run `make check` before finishing (shellcheck, shfmt, agents-check, `/bin/bash -n`) – CI runs the same checks on every PR.
 - Format scripts with `make fmt` (shfmt `-i 2 -ci`); CI fails on unformatted scripts.
-- File answers go to `answers/<ID>/` (gitignored). Learner state lives in `progress/` (tracked).
+- File answers go to `answers/<ID>/` (gitignored). Learner state lives in `progress/` (gitignored – **never commit
+  or push it**, the repository is public). In a git worktree, `progress/` is shared with the main checkout through
+  symlinks that any `./bin/ckad` command creates, so run `./bin/ckad progress` before reading learner state.

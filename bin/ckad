@@ -7,6 +7,7 @@ CKAD_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export CKAD_ROOT
 # shellcheck source=../scripts/env.sh
 . "$CKAD_ROOT/scripts/env.sh"
+ckad_link_shared_progress
 
 HISTORY="$CKAD_ROOT/progress/history.csv"
 STATE="$CKAD_ROOT/.exam"

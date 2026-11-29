@@ -1,6 +1,11 @@
 # Progress
 
-Your learning state. Commit it – it is how you (and the AI coach) see where you stand.
+Your learning state – how you (and the AI coach) see where you stand.
+
+**It is private: everything here except this README is gitignored. Never commit or push it** (the repository may be
+public). Inside a git worktree (e.g. one created by an AI tool), any `./bin/ckad` command symlinks `coach/`, `exams/`
+and `history.csv` to the main checkout's `progress/`, so every worktree shares one state and nothing is lost when a
+worktree is deleted. Back it up yourself if you want a copy (e.g. a private repository inside `progress/`).
 
 | Path | Written by | Content |
 |---|---|---|
