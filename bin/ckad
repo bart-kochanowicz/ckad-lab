@@ -146,7 +146,7 @@ do_reset() { # do_reset DIR (quiet)
     kubectl delete namespace "$ns" --ignore-not-found --wait=false >/dev/null 2>&1
   done
   # shellcheck disable=SC2046
-  [ -n "$(meta "$d" CLUSTER_RESOURCES)" ] && kubectl delete $(meta "$d" CLUSTER_RESOURCES) --ignore-not-found >/dev/null 2>&1
+  [ -n "$(meta "$d" CLUSTER_RESOURCES)" ] && kubectl delete $(meta "$d" CLUSTER_RESOURCES) --ignore-not-found --timeout=120s >/dev/null 2>&1
   for ns in $(meta "$d" NAMESPACES); do
     kubectl wait --for=delete "namespace/$ns" --timeout=120s >/dev/null 2>&1
   done

@@ -25,7 +25,7 @@ PROBE_IMAGE="busybox:1.36"
 ns_fresh() {
   local ns
   for ns in "$@"; do
-    kubectl delete namespace "$ns" --ignore-not-found --wait=true >/dev/null 2>&1
+    kubectl delete namespace "$ns" --ignore-not-found --wait=true --timeout=180s >/dev/null 2>&1
     kubectl create namespace "$ns" >/dev/null
     kubectl label namespace "$ns" ckad-lab=true --overwrite >/dev/null
   done
