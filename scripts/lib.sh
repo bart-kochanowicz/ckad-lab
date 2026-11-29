@@ -25,7 +25,7 @@ PROBE_IMAGE="busybox:1.36"
 ns_fresh() {
   local ns
   for ns in "$@"; do
-    kubectl delete namespace "$ns" --ignore-not-found --wait=true >/dev/null 2>&1
+    kubectl delete namespace "$ns" --ignore-not-found --wait=true --timeout=180s >/dev/null 2>&1
     kubectl create namespace "$ns" >/dev/null
     kubectl label namespace "$ns" ckad-lab=true --overwrite >/dev/null
   done
@@ -52,8 +52,12 @@ _FAILED=0
 # The command (a function or a program) must return 0 when the condition holds.
 check() {
   local pts=1
-  if [ "$1" = "-p" ]; then pts="$2"; shift 2; fi
-  local desc="$1"; shift
+  if [ "$1" = "-p" ]; then
+    pts="$2"
+    shift 2
+  fi
+  local desc="$1"
+  shift
   _MAX=$((_MAX + pts))
   if ("$@") >/dev/null 2>&1; then
     _PTS=$((_PTS + pts))
@@ -72,7 +76,7 @@ summary() {
   [ "$_MAX" -gt 0 ] && pct=$((_PTS * 100 / _MAX))
   printf '\n\033[1mScore: %s/%s pts (%s%%)\033[0m\n' "$_PTS" "$_MAX" "$pct"
   if [ -n "${CKAD_RESULT_FILE:-}" ]; then
-    printf '%s %s\n' "$_PTS" "$_MAX" > "$CKAD_RESULT_FILE"
+    printf '%s %s\n' "$_PTS" "$_MAX" >"$CKAD_RESULT_FILE"
   fi
   [ "$_FAILED" -eq 0 ]
 }
@@ -117,8 +121,8 @@ pods_ready() {
 # live_pod NS SELECTOR – the name of the first running Pod that is not being deleted
 live_pod() {
   kubectl -n "$1" get pods -l "$2" --field-selector=status.phase=Running \
-    -o jsonpath='{range .items[*]}{.metadata.name} {.metadata.deletionTimestamp}{"\n"}{end}' 2>/dev/null \
-    | awk 'NF==1 { print $1; exit }'
+    -o jsonpath='{range .items[*]}{.metadata.name} {.metadata.deletionTimestamp}{"\n"}{end}' 2>/dev/null |
+    awk 'NF==1 { print $1; exit }'
 }
 
 # can_i NS WHO VERB RESOURCE – e.g. can_i app system:serviceaccount:app:bot list pods
@@ -128,7 +132,7 @@ cannot_i() { ! can_i "$@"; }
 # file_has FILE REGEX(ERE) – the file exists and contains a match
 file_has() { [ -s "$1" ] && grep -Eq -- "$2" "$1"; }
 # file_eq FILE TEXT – the file content (ignoring whitespace) equals TEXT
-file_eq() { [ -f "$1" ] && [ "$(tr -d '[:space:]' < "$1")" = "$(printf '%s' "$2" | tr -d '[:space:]')" ]; }
+file_eq() { [ -f "$1" ] && [ "$(tr -d '[:space:]' <"$1")" = "$(printf '%s' "$2" | tr -d '[:space:]')" ]; }
 
 # http_from NS "labels" URL – sends a GET from a temporary Pod in NS (with the labels), prints the body
 # Returns 0 = response received, 1 = no response (e.g. blocked), 2 = the probe Pod could not be started.
@@ -171,7 +175,10 @@ EOF
   # up to 3 attempts: right after a change, NetworkPolicy/DNS/endpoints may need a moment to converge
   rc=1
   for _try in 1 2 3; do
-    if kubectl -n "$ns" exec "$name" -- wget -qO- -T 3 "$url" 2>/dev/null; then rc=0; break; fi
+    if kubectl -n "$ns" exec "$name" -- wget -qO- -T 3 "$url" 2>/dev/null; then
+      rc=0
+      break
+    fi
     sleep 1
   done
   kubectl -n "$ns" delete pod "$name" --wait=false --grace-period=0 --force >/dev/null 2>&1
@@ -185,7 +192,10 @@ http_ok() {
 }
 # http_blocked NS "labels" URL – the connection does NOT get through (e.g. because of a NetworkPolicy)
 # A probe that cannot even start is a failed check, not proof that traffic is blocked.
-http_blocked() { http_from "$1" "$2" "$3" >/dev/null 2>&1; [ $? -eq 1 ]; }
+http_blocked() {
+  http_from "$1" "$2" "$3" >/dev/null 2>&1
+  [ $? -eq 1 ]
+}
 
 # ingress_ok HOST PATH [REGEX] – a request from the host through the Ingress controller (localhost:8080)
 ingress_ok() {

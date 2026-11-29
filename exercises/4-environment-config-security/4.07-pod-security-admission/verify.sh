@@ -4,7 +4,8 @@
 
 N=ex-4-07
 compliant_ready() {
-  P='{.spec.template.spec.securityContext'; C='{.spec.template.spec.containers[0].securityContext'
+  P='{.spec.template.spec.securityContext'
+  C='{.spec.template.spec.containers[0].securityContext'
   jp_match $N deploy/legacy "$P.runAsNonRoot}$C.runAsNonRoot}" true || return 1
   jp_match $N deploy/legacy "$P.seccompProfile.type}$C.seccompProfile.type}" RuntimeDefault || return 1
   jp_eq $N deploy/legacy "$C.allowPrivilegeEscalation}" false || return 1

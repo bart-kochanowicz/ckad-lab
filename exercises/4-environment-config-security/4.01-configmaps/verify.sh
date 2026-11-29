@@ -4,8 +4,14 @@
 
 N=ex-4-01
 envs() { kubectl -n $N exec app -- env 2>/dev/null; }
-env_ok() { e="$(envs)"; printf '%s\n' "$e" | grep -qx APP_MODE=production && printf '%s\n' "$e" | grep -qx APP_PORT=8080 && printf '%s\n' "$e" | grep -qx MODE=production; }
-http_cm() { ip="$(jp $N pod/app '{.status.podIP}')"; [ -n "$ip" ] && http_ok ckad-tools "" "http://$ip:8080/" 'configmap works'; }
+env_ok() {
+  e="$(envs)"
+  printf '%s\n' "$e" | grep -qx APP_MODE=production && printf '%s\n' "$e" | grep -qx APP_PORT=8080 && printf '%s\n' "$e" | grep -qx MODE=production
+}
+http_cm() {
+  ip="$(jp $N pod/app '{.status.podIP}')"
+  [ -n "$ip" ] && http_ok ckad-tools "" "http://$ip:8080/" 'configmap works'
+}
 section "4.01 ConfigMap"
 check "app-config: APP_MODE=production, APP_PORT=8080" jp_eq $N cm/app-config '{.data.APP_MODE}/{.data.APP_PORT}' 'production/8080'
 check "nginx-conf has the key default.conf" jp_match $N cm/nginx-conf '{.data.default\.conf}' 'listen 8080'

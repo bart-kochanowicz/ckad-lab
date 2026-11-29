@@ -28,7 +28,7 @@ kubectl -n $N create deployment monitor --image=busybox:1.36 -- sleep infinity
 kubectl -n $N set serviceaccount deployment/monitor pod-reader
 kubectl -n $N create deployment batch --image=busybox:1.36 -- sleep infinity
 kubectl -n $N set serviceaccount deployment/batch no-api
-kubectl create token pod-reader -n $N --duration=1h > "$CKAD_ANSWERS/4.04/token.txt"
+kubectl create token pod-reader -n $N --duration=1h >"$CKAD_ANSWERS/4.04/token.txt"
 kubectl auth can-i --list -n $N --as=system:serviceaccount:$N:pod-reader | head
 kubectl -n $N rollout status deploy/monitor --timeout=60s
 kubectl -n $N rollout status deploy/batch --timeout=60s

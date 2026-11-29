@@ -6,7 +6,7 @@ N=s01-payments
 C='{.spec.template.spec.containers[0]'
 envs_ok() {
   jp_eq $N deploy/payments "$C.envFrom[*].configMapRef.name}" payments-config &&
-  jp_eq $N deploy/payments "$C.envFrom[*].secretRef.name}" payments-secret
+    jp_eq $N deploy/payments "$C.envFrom[*].secretRef.name}" payments-secret
 }
 secret_ok() { [ "$(jp $N secret/payments-secret '{.data.API_KEY}' | base64 -d)" = pk_test_123 ]; }
 res_ok() { jp_eq $N deploy/payments "$C.resources.requests.cpu}/$C.resources.requests.memory}/$C.resources.limits.cpu}/$C.resources.limits.memory}" '50m/32Mi/200m/64Mi'; }

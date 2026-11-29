@@ -50,5 +50,6 @@ symlink to it for Claude Code. Edit skills only in `.agents/skills/`.
 - Task format and helpers: see `.agents/skills/ckad-new-exercise/SKILL.md`.
 - Any new or changed task must pass `./bin/ckad selftest <ID>` (negative test right after setup + full marks after the solution).
 - Scripts must stay compatible with macOS bash 3.2 and BSD tools (no `mapfile`, associative arrays, `source <(...)`,
-  `sed -i` without a suffix, GNU-only flags). Run `make lint` and `make agents-check` before finishing.
+  `sed -i` without a suffix, GNU-only flags). Run `make check` before finishing (shellcheck, shfmt, agents-check, `/bin/bash -n`) – CI runs the same checks on every PR.
+- Format scripts with `make fmt` (shfmt `-i 2 -ci`); CI fails on unformatted scripts.
 - File answers go to `answers/<ID>/` (gitignored). Learner state lives in `progress/` (tracked).

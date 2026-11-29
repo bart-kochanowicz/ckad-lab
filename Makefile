@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 CKAD  := ./bin/ckad
 
-.PHONY: help doctor agents-check cluster-up cluster-down cluster-reset up down reset addons images status shell list progress exam selftest lint
+.PHONY: help doctor agents-check cluster-up cluster-down cluster-reset up down reset addons images status shell list progress exam selftest lint fmt fmt-check syntax-check check
 
 help: ## Show the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -54,8 +54,27 @@ exam: ## Mock exam (random tasks weighted by domain, 120 min)
 selftest: ## Check that every reference solution passes and no task passes trivially (slow)
 	@$(CKAD) selftest
 
-SCRIPTS = bin/ckad bin/kubectl scripts/env.sh scripts/lib.sh scripts/doctor.sh scripts/check-agents.sh cluster/addons/*.sh $$(find exercises scenarios -name '*.sh')
+# Every shell script in the repo. CI runs the same targets – see .github/workflows/ci.yml.
+SCRIPTS = bin/ckad bin/kubectl scripts/*.sh cluster/addons/*.sh $$(find exercises scenarios -name '*.sh' | sort)
+SHELLCHECK_VERSION = v0.11.0
+SHFMT_VERSION      = v3.14.1
+SHFMT_FLAGS        = -ln bash -i 2 -ci
 
 lint: ## shellcheck every script (falls back to the shellcheck Docker image)
 	@if shellcheck --version >/dev/null 2>&1; then shellcheck -x -S warning $(SCRIPTS); \
-	else docker run --rm -v "$$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.10.0 -x -S warning $(SCRIPTS); fi && echo "shellcheck: OK"
+	else docker run --rm -v "$$PWD:/mnt" -w /mnt koalaman/shellcheck:$(SHELLCHECK_VERSION) -x -S warning $(SCRIPTS); fi && echo "shellcheck: OK"
+
+fmt: ## Format every script with shfmt (falls back to the shfmt Docker image)
+	@if shfmt --version >/dev/null 2>&1; then shfmt $(SHFMT_FLAGS) -w $(SCRIPTS); \
+	else docker run --rm -v "$$PWD:/mnt" -w /mnt mvdan/shfmt:$(SHFMT_VERSION) $(SHFMT_FLAGS) -w $(SCRIPTS); fi && echo "shfmt: formatted"
+
+fmt-check: ## Fail if any script is not shfmt-formatted (prints the diff)
+	@if shfmt --version >/dev/null 2>&1; then shfmt $(SHFMT_FLAGS) -d $(SCRIPTS); \
+	else docker run --rm -v "$$PWD:/mnt" -w /mnt mvdan/shfmt:$(SHFMT_VERSION) $(SHFMT_FLAGS) -d $(SCRIPTS); fi && echo "shfmt: OK"
+
+syntax-check: ## Parse every script with /bin/bash (3.2 on macOS) – catches syntax shellcheck allows
+	@echo "/bin/bash $$(/bin/bash -c 'echo $$BASH_VERSION')"; fail=0; \
+	for f in $(SCRIPTS); do /bin/bash -n "$$f" || { echo "✘ $$f"; fail=1; }; done; \
+	if [ $$fail -eq 0 ]; then echo "bash -n: OK"; else exit 1; fi
+
+check: lint fmt-check agents-check syntax-check ## All fast checks – the same as CI, no cluster needed

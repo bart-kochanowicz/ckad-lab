@@ -10,5 +10,5 @@ helm install web podinfo/podinfo --version 6.7.1 -n $N --set replicaCount=2 --se
 helm upgrade web podinfo/podinfo --version 6.7.1 -n $N --reuse-values --set replicaCount=3 --wait
 helm history web -n $N
 helm rollback web 1 -n $N --wait
-helm get values web -n $N > "$CKAD_ANSWERS/2.04/values.yaml"
+helm get values web -n $N >"$CKAD_ANSWERS/2.04/values.yaml"
 helm list -n $N

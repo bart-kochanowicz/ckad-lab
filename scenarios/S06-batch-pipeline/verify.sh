@@ -8,7 +8,7 @@ P='{.spec.jobTemplate.spec.template.spec'
 cj_job() { jp_eq $N cronjob/nightly-report "$J.backoffLimit}/$J.activeDeadlineSeconds}/$J.ttlSecondsAfterFinished}" '2/120/3600'; }
 cj_pod() {
   jp_eq $N cronjob/nightly-report "$P.initContainers[0].name}/$P.containers[0].name}/$P.restartPolicy}" 'fetch/process/Never' &&
-  jp_eq $N cronjob/nightly-report "$P.volumes[?(@.persistentVolumeClaim.claimName==\"reports\")].name}" "$(jp $N cronjob/nightly-report "$P.containers[0].volumeMounts[?(@.mountPath==\"/reports\")].name}")"
+    jp_eq $N cronjob/nightly-report "$P.volumes[?(@.persistentVolumeClaim.claimName==\"reports\")].name}" "$(jp $N cronjob/nightly-report "$P.containers[0].volumeMounts[?(@.mountPath==\"/reports\")].name}")"
 }
 from_cron() { jp_eq $N job/manual-run '{.metadata.annotations.cronjob\.kubernetes\.io/instantiate}' manual; }
 report_visible() { kubectl -n $N exec "$(live_pod $N app=report-viewer)" -- sh -c 'cat /usr/share/nginx/html/report-*.txt' 2>/dev/null | grep -qx 21; }

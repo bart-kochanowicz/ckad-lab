@@ -8,7 +8,10 @@ has_label() { [ "$(inspect '{{index .Config.Labels "org.opencontainers.image.ver
 has_port() { inspect '{{json .Config.ExposedPorts}}' | grep -q '8080/tcp'; }
 has_user() { [ "$(inspect '{{.Config.User}}')" = "65534" ]; }
 tar_ok() { tar -tf "$A/hello-1.0.tar" 2>/dev/null | grep -Eq '^(manifest.json|index.json)$'; }
-pod_http() { ip="$(jp ex-1-01 pod/hello '{.status.podIP}')"; [ -n "$ip" ] && http_ok ckad-tools "" "http://$ip:8080/" "CKAD lab"; }
+pod_http() {
+  ip="$(jp ex-1-01 pod/hello '{.status.podIP}')"
+  [ -n "$ip" ] && http_ok ckad-tools "" "http://$ip:8080/" "CKAD lab"
+}
 
 section "1.01 Container image"
 check "image has label org.opencontainers.image.version=1.0" has_label

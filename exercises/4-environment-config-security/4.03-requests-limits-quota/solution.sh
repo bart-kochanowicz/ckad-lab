@@ -3,7 +3,7 @@
 . "${CKAD_ROOT:-$(git -C "$(dirname "$0")" rev-parse --show-toplevel)}/scripts/lib.sh"
 
 N=ex-4-03
-kubectl -n $N run test --image=nginx:1.27-alpine 2>&1 | head -2   # forbidden: must specify limits/requests
+kubectl -n $N run test --image=nginx:1.27-alpine 2>&1 | head -2 # forbidden: must specify limits/requests
 kubectl -n $N apply -f - <<'EOF'
 apiVersion: v1
 kind: LimitRange
@@ -40,5 +40,5 @@ kubectl -n $N rollout status deploy/light --timeout=90s
 kubectl -n $N wait --for=condition=Ready pod/heavy --timeout=60s
 sleep 2
 kubectl -n $N describe quota compute-quota
-kubectl -n $N get quota compute-quota -o jsonpath='{.status.used.requests\.cpu}' > "$CKAD_ANSWERS/4.03/quota-used.txt"
-kubectl -n $N get pod heavy -o jsonpath='{.status.qosClass}' > "$CKAD_ANSWERS/4.03/qos.txt"
+kubectl -n $N get quota compute-quota -o jsonpath='{.status.used.requests\.cpu}' >"$CKAD_ANSWERS/4.03/quota-used.txt"
+kubectl -n $N get pod heavy -o jsonpath='{.status.qosClass}' >"$CKAD_ANSWERS/4.03/qos.txt"

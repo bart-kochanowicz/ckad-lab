@@ -58,5 +58,5 @@ Put complex conditions into a small shell function in `verify.sh` and pass its n
 ```
 
 passes: right after setup the task must **not** be passing (the negative test), and after `solution.sh` it must
-score full marks. Then run `make lint` if shellcheck is installed. Finally, add the exercise to the domain table
+score full marks. Then run `make fmt` and `make check` (CI runs the same checks). Finally, add the exercise to the domain table
 in `learn/0X-*.md` ("Exercises" section).

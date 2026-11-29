@@ -11,12 +11,15 @@ file_ok() { [ "$(kubectl -n $N exec "$(live_pod $N app=legacy-api)" -- cat /etc/
 no_edit() { ! kubectl -n $N get rolebindings -o jsonpath='{range .items[*]}{.roleRef.name}{"\n"}{end}' | grep -qx edit; }
 restricted() { # restricted DEPLOYMENT
   jp_match $N deploy/$1 "$T.securityContext.runAsNonRoot}$T.containers[0].securityContext.runAsNonRoot}" true &&
-  jp_match $N deploy/$1 "$T.securityContext.seccompProfile.type}$T.containers[0].securityContext.seccompProfile.type}" RuntimeDefault &&
-  jp_eq $N deploy/$1 "$T.containers[0].securityContext.allowPrivilegeEscalation}" false &&
-  jp_eq $N deploy/$1 "$T.containers[0].securityContext.capabilities.drop[*]}" ALL
+    jp_match $N deploy/$1 "$T.securityContext.seccompProfile.type}$T.containers[0].securityContext.seccompProfile.type}" RuntimeDefault &&
+    jp_eq $N deploy/$1 "$T.containers[0].securityContext.allowPrivilegeEscalation}" false &&
+    jp_eq $N deploy/$1 "$T.containers[0].securityContext.capabilities.drop[*]}" ALL
 }
 worker_uid() { [ "$(kubectl -n $N exec "$(live_pod $N app=legacy-worker)" -- id -u 2>/dev/null)" = 65534 ]; }
-rolled() { r="$(jp $N deploy/$1 '{.spec.replicas}')"; jp_eq $N deploy/$1 '{.status.updatedReplicas}/{.status.readyReplicas}/{.status.replicas}' "$r/$r/$r"; }
+rolled() {
+  r="$(jp $N deploy/$1 '{.spec.replicas}')"
+  jp_eq $N deploy/$1 '{.status.updatedReplicas}/{.status.readyReplicas}/{.status.replicas}' "$r/$r/$r"
+}
 section "S04 A1 Secret"
 check "no plain-text DB_PASSWORD in env" no_plain_env
 check "Secret legacy-api-db contains the password" secret_ok

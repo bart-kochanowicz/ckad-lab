@@ -28,6 +28,6 @@ spec:
     - { name: content, mountPath: /usr/share/nginx/html }
 EOF
 sleep 5
-kubectl -n $N get pod web            # STATUS: Init:0/2
+kubectl -n $N get pod web # STATUS: Init:0/2
 kubectl -n $N create service clusterip db --tcp=5432:5432
 kubectl -n $N wait --for=condition=Ready pod/web --timeout=120s

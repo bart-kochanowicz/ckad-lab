@@ -33,5 +33,5 @@ spec:
       secretName: db-credentials
       defaultMode: 0400
 EOF
-kubectl -n $N get secret legacy-token -o jsonpath='{.data.token}' | base64 -d > "$CKAD_ANSWERS/4.02/token.txt"
+kubectl -n $N get secret legacy-token -o jsonpath='{.data.token}' | base64 -d >"$CKAD_ANSWERS/4.02/token.txt"
 kubectl -n $N wait --for=condition=Ready pod/db-client --timeout=60s

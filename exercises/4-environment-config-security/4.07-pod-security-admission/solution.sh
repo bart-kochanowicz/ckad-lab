@@ -4,7 +4,7 @@
 
 N=ex-4-07
 kubectl label ns $N pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/warn=restricted --overwrite
-kubectl -n $N run test --image=nginx:1.27-alpine > "$CKAD_ANSWERS/4.07/rejected.txt" 2>&1
+kubectl -n $N run test --image=nginx:1.27-alpine >"$CKAD_ANSWERS/4.07/rejected.txt" 2>&1
 cat "$CKAD_ANSWERS/4.07/rejected.txt"
 kubectl -n $N patch deploy legacy --type=strategic -p '
 spec:

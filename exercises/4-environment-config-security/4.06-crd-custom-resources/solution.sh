@@ -4,7 +4,7 @@
 
 N=ex-4-06
 kubectl get crd
-kubectl api-resources --api-group=stable.ckad.io -o name > "$CKAD_ANSWERS/4.06/crd.txt"
+kubectl api-resources --api-group=stable.ckad.io -o name >"$CKAD_ANSWERS/4.06/crd.txt"
 kubectl explain backup.spec
 kubectl -n $N apply -f - <<'EOF'
 apiVersion: stable.ckad.io/v1

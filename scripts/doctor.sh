@@ -9,7 +9,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # Probe the REAL tools: drop the repo's bin/ (lab wrappers kubectl/helm/ckad) from PATH, e.g. under direnv.
 repo_bin="$(cd "$ROOT/bin" && pwd -P)"
 clean_path=""
-old_ifs="$IFS"; IFS=:
+old_ifs="$IFS"
+IFS=:
 for p in $PATH; do
   [ -n "$p" ] || continue
   [ "$(cd "$p" 2>/dev/null && pwd -P)" = "$repo_bin" ] && continue
@@ -17,7 +18,12 @@ for p in $PATH; do
 done
 IFS="$old_ifs"
 export PATH="$clean_path"
-G=$'\033[32m'; R=$'\033[31m'; Y=$'\033[33m'; B=$'\033[1m'; D=$'\033[2m'; N=$'\033[0m'
+G=$'\033[32m'
+R=$'\033[31m'
+Y=$'\033[33m'
+B=$'\033[1m'
+D=$'\033[2m'
+N=$'\033[0m'
 missing_required=0
 missing_optional=0
 
@@ -48,22 +54,22 @@ probe() {
 yq_is_mikefarah() { yq --version 2>&1 | grep -q 'mikefarah'; }
 
 printf '\n%sRequired%s\n' "$B" "$N"
-probe docker  required "container runtime for kind"  docker version --format 'client {{.Client.Version}}, server {{.Server.Version}}'
-probe kind    required "runs the lab cluster"         kind version
-probe kubectl required "the exam tool"                 kubectl version --client
-probe helm    required "domain 2 (Helm)"               helm version --short
-probe curl    required "Ingress checks"                curl --version
-probe git     required "scripts locate the repo root" git --version
+probe docker required "container runtime for kind" docker version --format 'client {{.Client.Version}}, server {{.Server.Version}}'
+probe kind required "runs the lab cluster" kind version
+probe kubectl required "the exam tool" kubectl version --client
+probe helm required "domain 2 (Helm)" helm version --short
+probe curl required "Ingress checks" curl --version
+probe git required "scripts locate the repo root" git --version
 
 printf '\n%sOptional%s\n' "$B" "$N"
 if probe yq optional "available on the exam hosts – worth practicing" yq --version; then
   yq_is_mikefarah || printf '              %sthis is not mikefarah/yq (the one used in the exam) – see learn/setup.md%s\n' "$Y" "$N"
 fi
 probe shellcheck optional "make lint (falls back to Docker)" shellcheck --version
-probe kustomize  optional "kustomize edit fix (scenario S05); kubectl -k works without it" kustomize version
-probe direnv     optional "auto-sets KUBECONFIG in this directory" direnv version
-probe glow       optional "pretty task rendering in ckad start" glow --version
-probe podman     optional "alternative to docker in exercise 1.01" podman --version
+probe kustomize optional "kustomize edit fix (scenario S05); kubectl -k works without it" kustomize version
+probe direnv optional "auto-sets KUBECONFIG in this directory" direnv version
+probe glow optional "pretty task rendering in ckad start" glow --version
+probe podman optional "alternative to docker in exercise 1.01" podman --version
 
 printf '\n%sLab cluster%s\n' "$B" "$N"
 if kind get clusters 2>/dev/null | grep -qx ckad; then
