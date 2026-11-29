@@ -10,6 +10,9 @@ and you keep the state in files in this repository.
 
 ## State (read it first, every session)
 
+Run `./bin/ckad progress` first: in a git worktree it links `progress/` to the main checkout's shared state.
+The state is private (gitignored) – never commit or push it.
+
 | File | Purpose |
 |---|---|
 | `progress/coach/MISSION.md` | why the learner is taking CKAD, exam date, available time per week, prior experience |

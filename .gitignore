@@ -3,3 +3,6 @@ answers/
 .exam/
 .DS_Store
 *.tar
+# Learner state stays private (the repo is public); only the format description is tracked.
+progress/*
+!progress/README.md

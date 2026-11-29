@@ -11,7 +11,7 @@ scenarios/    6 real-case, multi-domain tests (greenfield, incident, release, au
 bin/          ckad (the lab CLI) + kubectl/helm wrappers that always target the lab cluster
 cluster/      kind config (1 control plane + 2 workers) and add-ons (metrics-server, Traefik)
 scripts/      grading library, exam-like shell, vimrc
-progress/     your results, mock exam reports, coach state (commit it)
+progress/     your results, mock exam reports, coach state (gitignored – private)
 AGENTS.md     instructions for AI agents (CLAUDE.md imports it)
 .agents/      CKAD skills (coach, quiz, hint, examiner, new-exercise) for Claude Code, Codex and OpenCode
 ```

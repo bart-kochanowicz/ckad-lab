@@ -41,7 +41,10 @@ Edit skills only in `.agents/skills/`, then run `make agents-check`.
 | Sat | one real-case scenario `S0x` against the clock |
 | Sun | rest, or a short `/ckad-examiner 8 60` from week 4 on |
 
-## Learner state (all in `progress/`, commit it to track your progress)
+## Learner state (all in `progress/`, private)
+
+`progress/` is gitignored – never commit or push it. In a git worktree, `./bin/ckad` links it to the main checkout's
+`progress/`, so every session sees the same state (see `progress/README.md`).
 
 ```
 progress/
